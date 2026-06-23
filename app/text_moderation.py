@@ -1,30 +1,59 @@
-BANNED_WORDS = [
-    "hate",
-    "kill",
-    "violence",
-    "weapon",
-    "abuse",
-    "threat"
-]
+from transformers import pipeline
+
+
+MODEL_NAME = "unitary/toxic-bert"
+
+classifier = pipeline(
+    "text-classification",
+    model=MODEL_NAME,
+    top_k=None
+)
+
+
+TOXIC_LABELS = {
+    "toxic",
+    "severe_toxic",
+    "obscene",
+    "threat",
+    "insult",
+    "identity_hate"
+}
 
 
 def moderate_text(text):
-    lower_text = text.lower()
+    if not text or not text.strip():
+        return {
+            "label": "approved",
+            "score": 0.0,
+            "reason": "Empty or blank text"
+        }
 
-    matched_words = [
-        word for word in BANNED_WORDS
-        if word in lower_text
-    ]
+    results = classifier(
+        text,
+        truncation=True,
+        max_length=512
+    )[0]
 
-    if matched_words:
+    highest_score = 0.0
+    matched_label = None
+
+    for result in results:
+        label = result["label"].lower()
+        score = result["score"]
+
+        if label in TOXIC_LABELS and score > highest_score:
+            highest_score = score
+            matched_label = label
+
+    if highest_score >= 0.30:
         return {
             "label": "flagged",
-            "score": 0.95,
-            "reason": f"Matched risky words: {', '.join(matched_words)}"
+            "score": round(highest_score, 4),
+            "reason": f"Transformer detected toxic content: {matched_label}"
         }
 
     return {
         "label": "approved",
-        "score": 0.05,
-        "reason": "No risky text patterns detected"
+        "score": round(highest_score, 4),
+        "reason": "Text passed transformer-based moderation"
     }
