@@ -2,6 +2,7 @@ import os
 import shutil
 import time
 import logging
+import anyio
 from fastapi import FastAPI, UploadFile, File
 from pydantic import BaseModel
 
@@ -45,10 +46,13 @@ def home():
 
 
 @app.post("/moderate/text")
-def moderate_text_endpoint(request: TextRequest):
+async def moderate_text_endpoint(request: TextRequest):
     start_time = time.time()
 
-    result = moderate_text(request.text)
+    result = await anyio.to_thread.run_sync(
+    moderate_text,
+    request.text
+)
 
     latency_ms = round((time.time() - start_time) * 1000, 2)
 

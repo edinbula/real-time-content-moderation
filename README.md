@@ -49,24 +49,27 @@ The challenge is building a moderation pipeline capable of processing multiple c
 
 # Solution Overview
 
-The platform exposes moderation services through FastAPI and combines multiple AI and rule-based detection layers.
+The platform exposes moderation services through FastAPI and combines transformer-based NLP, computer vision, and video analysis pipelines to detect harmful content across multiple media types.
 
 ## Text Moderation
 
-Incoming text is analyzed through a moderation pipeline capable of detecting:
+Incoming text is analyzed using a Transformer-based moderation pipeline powered by Toxic-BERT (`unitary/toxic-bert`).
 
-* Hate speech
+The system is capable of detecting:
+
+* Toxicity
+* Severe toxicity
 * Threats
-* Violent language
-* Toxic content
-* Abuse
+* Harassment
+* Obscene content
+* Identity-based hate
 
 Example:
 
 Input:
 
 ```text
-This contains violence
+I hate you and you are disgusting.
 ```
 
 Response:
@@ -74,11 +77,13 @@ Response:
 ```json
 {
   "label": "flagged",
-  "score": 0.95,
-  "reason": "Matched risky words: violence",
-  "latency_ms": 0.0
+  "score": 0.9510,
+  "reason": "Transformer detected toxic content: toxic",
+  "latency_ms": 105.46
 }
 ```
+
+The moderation pipeline uses Transformer inference with 512-token safety limits and asynchronous execution to prevent API blocking during model processing.
 
 ---
 
@@ -151,10 +156,10 @@ Example:
         Text Pipeline    Image Pipeline   Video Pipeline
               │                │                │
               ▼                ▼                ▼
-      Rule-Based Layer      NudeNet      Frame Extraction
+         Toxic-BERT         NudeNet      Frame Extraction
               │                │                │
               ▼                ▼                ▼
-         Classification   Classification  Classification
+        Async Inference   Classification  Classification
               │                │                │
               └────────────────┼────────────────┘
                                ▼
@@ -179,8 +184,10 @@ Example:
 
 ## Machine Learning
 
+* Hugging Face Transformers
+* Toxic-BERT
 * NudeNet
-* Transformer-ready moderation architecture
+* PyTorch
 
 ## Computer Vision
 
@@ -211,6 +218,7 @@ real-time-content-moderation/
 ├── app/
 │   ├── api.py
 │   ├── database.py
+│   ├── text_model.py
 │   ├── text_moderation.py
 │   ├── image_moderation.py
 │   ├── video_moderation.py
@@ -239,7 +247,7 @@ real-time-content-moderation/
 ## Clone Repository
 
 ```bash
-git clone https://github.com/your-username/real-time-content-moderation.git
+git clone https://github.com/edinbula/real-time-content-moderation.git
 
 cd real-time-content-moderation
 ```
@@ -302,7 +310,7 @@ Request:
 
 ```json
 {
-  "text": "This contains violence"
+  "text": "I hate you and you are disgusting."
 }
 ```
 
@@ -311,9 +319,9 @@ Expected Response:
 ```json
 {
   "label": "flagged",
-  "score": 0.95,
-  "reason": "Matched risky words: violence",
-  "latency_ms": 0.0
+  "score": 0.9510,
+  "reason": "Transformer detected toxic content: toxic",
+  "latency_ms": 105.46
 }
 ```
 
@@ -378,11 +386,11 @@ python -m evaluation.evaluate_text
 Example Output:
 
 ```text
-Accuracy: 1.0000
+Accuracy: 0.7500
 Precision: 1.0000
-Recall: 1.0000
-F1 Score: 1.0000
-Avg Latency: 0.00 ms
+Recall: 0.5000
+F1 Score: 0.6667
+Avg Latency: 119.36 ms
 ```
 
 The evaluation framework enables repeatable moderation quality measurement.
@@ -410,11 +418,11 @@ Example Output:
 
 ```text
 Event 1
-Input: This contains violence.
+Input: I hate you and you are disgusting.
 Label: flagged
-Score: 0.95
-Reason: Matched risky words: violence
-Latency: 0.0 ms
+Score: 0.9510
+Reason: Transformer detected toxic content: toxic
+Latency: 105.46 ms
 ```
 
 The simulator generates continuous moderation requests to emulate production workloads.
@@ -432,7 +440,7 @@ type moderation.log
 Example:
 
 ```text
-2026-06-19 18:23:46 INFO text moderation | label=flagged | score=0.95 | latency_ms=0.0
+2026-06-19 18:23:46 INFO text moderation | label=flagged | score=0.95 | latency_ms=105.46
 ```
 
 Logged information includes:
@@ -461,19 +469,49 @@ Expected Output:
 
 ---
 
+# Engineering Decisions
+
+## Why Toxic-BERT?
+
+Traditional keyword matching systems struggle with context and generate large numbers of false positives.
+
+Transformer models provide:
+
+* Context-aware classification
+* Better generalization
+* Reduced false positives
+* Confidence-based moderation decisions
+
+## Why Async Inference?
+
+Transformer inference is computationally expensive.
+
+To prevent model execution from blocking FastAPI request handling, inference is executed through asynchronous thread-pool offloading using AnyIO.
+
+## Why Frame-Based Video Moderation?
+
+Processing every frame of a video is computationally expensive.
+
+The system samples frames at configurable intervals and immediately terminates scanning when policy-violating content is detected.
+
+This reduces inference cost while maintaining effective moderation coverage.
+
+---
+
 # Future Roadmap
 
 This project was intentionally designed with scalability in mind.
 
 Potential extensions include:
 
-* Transformer-based contextual moderation
 * Redis caching
+* Docker deployment
+* docker-compose orchestration
 * Background worker queues
 * RabbitMQ integration
 * Kafka streaming ingestion
-* Docker deployment
-* Kubernetes orchestration
+* PostgreSQL migration
+* Kubernetes deployment
 * Spark Structured Streaming
 * Databricks Lakehouse integration
 * Model drift monitoring
@@ -488,6 +526,7 @@ Most moderation demonstrations stop at model inference.
 This project focuses on the broader engineering challenges required to build production-ready AI systems:
 
 * API Design
+* Transformer NLP
 * Computer Vision
 * Video Processing
 * Logging
