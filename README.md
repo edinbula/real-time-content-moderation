@@ -1,166 +1,128 @@
-# Real-Time Multimodal Content Moderation Pipeline
+# Real-Time Multimodal Content Moderation Platform
 
-## Overview
-
-A production-style AI moderation platform that analyzes text, images, and videos for potentially unsafe content using modern machine learning models.
-
-The system exposes REST APIs through FastAPI and performs automated moderation using transformer-based NLP models and computer vision models. All moderation decisions are logged for auditing and review.
-
-This project demonstrates backend engineering, machine learning inference, computer vision, video processing, API development, and content safety workflows commonly used in social media platforms.
+> Building the safety layer behind modern social media and user-generated content platforms.
 
 ---
 
-## Features
+# Executive Summary
 
-### Text Moderation
+Every second, modern platforms process thousands of user-generated messages, images, and videos.
 
-* Transformer-based content analysis using RoBERTa
-* Detection of hate speech and toxic content
-* Confidence scoring
-* Structured moderation decisions
+Before that content reaches users, it must be analyzed for:
 
-### Image Moderation
+* Hate speech
+* Harassment
+* Threats
+* Violent content
+* Explicit imagery
+* NSFW videos
+* Policy violations
 
-* NudeNet integration
-* Detection of exposed genitalia and other NSFW content
-* Per-class confidence thresholds
-* Explainable moderation results
+This project demonstrates how a production-style AI moderation service can be built to analyze text, images, and videos in near real time while maintaining:
 
-### Video Moderation
+* Low-latency responses
+* Explainable moderation decisions
+* Auditability
+* Logging and monitoring
+* Evaluation and testing
+* Extensibility for future enterprise scaling
 
-* Video upload support
-* Automatic frame extraction every 5 seconds
-* NudeNet analysis on sampled frames
-* Early stopping when unsafe content is detected
-* Timestamp reporting of detected violations
-
-### Moderation Logging
-
-* SQLite audit trail
-* Stores moderation decisions
-* Confidence scores
-* Detection reasons
-* Processing timestamps
-
-### API Layer
-
-* FastAPI REST endpoints
-* Interactive Swagger documentation
-* Structured JSON responses
-* File upload support
+Rather than focusing solely on machine learning inference, this project emphasizes the surrounding engineering required to deploy AI safely and reliably in real-world applications.
 
 ---
 
-## Architecture
+# Business Problem
+
+Content moderation is no longer a feature—it is infrastructure.
+
+Platforms that fail to detect harmful content face:
+
+* User safety risks
+* Regulatory exposure
+* Brand damage
+* Reduced user trust
+* Increased moderation costs
+
+The challenge is building a moderation pipeline capable of processing multiple content types quickly while providing transparent moderation decisions.
+
+---
+
+# Solution Overview
+
+The platform exposes moderation services through FastAPI and combines multiple AI and rule-based detection layers.
+
+## Text Moderation
+
+Incoming text is analyzed through a moderation pipeline capable of detecting:
+
+* Hate speech
+* Threats
+* Violent language
+* Toxic content
+* Abuse
+
+Example:
+
+Input:
 
 ```text
-User Content
-      │
-      ▼
- FastAPI API Layer
-      │
-      ├───────────────┐
-      │               │
-      ▼               ▼
- Text Pipeline    Media Pipeline
-      │               │
-      ▼               ▼
-   RoBERTa        NudeNet
-      │               │
-      ▼               ▼
- Moderation Decision
-      │
-      ▼
- SQLite Audit Log
-      │
-      ▼
- API Response
+This contains violence
 ```
 
----
-
-## Technology Stack
-
-### Backend
-
-* Python 3.11
-* FastAPI
-* Uvicorn
-
-### Machine Learning
-
-* Transformers
-* RoBERTa Hate Speech Model
-* NudeNet
-
-### Computer Vision
-
-* OpenCV
-* Pillow
-
-### Storage
-
-* SQLite
-
-### Testing
-
-* Pytest
-
----
-
-## API Endpoints
-
-### Moderate Text
-
-```http
-POST /moderate/text
-```
-
-Example Request:
-
-```json
-{
-  "text": "This contains violence"
-}
-```
-
-Example Response:
+Response:
 
 ```json
 {
   "label": "flagged",
   "score": 0.95,
-  "reason": "Potentially unsafe content detected"
+  "reason": "Matched risky words: violence",
+  "latency_ms": 0.0
 }
 ```
 
 ---
 
-### Moderate Image
+## Image Moderation
 
-```http
-POST /moderate/image
-```
+Images are analyzed using NudeNet-based computer vision models.
 
-Example Response:
+Detected categories include:
+
+* Male genitalia exposure
+* Female genitalia exposure
+* Breast exposure
+* Explicit nudity indicators
+
+Example:
 
 ```json
 {
   "label": "flagged",
-  "score": 0.5855,
-  "reason": "Detected MALE_GENITALIA_EXPOSED"
+  "score": 0.6773,
+  "reason": "Detected MALE_GENITALIA_EXPOSED",
+  "latency_ms": 145.7
 }
 ```
 
 ---
 
-### Moderate Video
+## Video Moderation
 
-```http
-POST /moderate/video
-```
+Videos are processed using frame extraction and image moderation.
 
-Example Response:
+The system:
+
+1. Extracts frames at configurable intervals.
+2. Analyzes each frame for NSFW content.
+3. Stops immediately when unsafe content is detected.
+4. Reports:
+
+   * Detection confidence
+   * Timestamp
+   * Detection category
+   * Number of frames analyzed
+
+Example:
 
 ```json
 {
@@ -168,51 +130,159 @@ Example Response:
   "score": 0.6773,
   "reason": "Detected MALE_GENITALIA_EXPOSED",
   "timestamp_seconds": 9.93,
-  "frames_scanned": 3
+  "frames_scanned": 3,
+  "latency_ms": 842.1
 }
 ```
 
 ---
 
-### View Moderation Logs
+# System Architecture
 
-```http
-GET /logs
+```text
+                    User Generated Content
+                               │
+                               ▼
+                     FastAPI API Gateway
+                               │
+              ┌────────────────┼────────────────┐
+              │                │                │
+              ▼                ▼                ▼
+        Text Pipeline    Image Pipeline   Video Pipeline
+              │                │                │
+              ▼                ▼                ▼
+      Rule-Based Layer      NudeNet      Frame Extraction
+              │                │                │
+              ▼                ▼                ▼
+         Classification   Classification  Classification
+              │                │                │
+              └────────────────┼────────────────┘
+                               ▼
+                    Moderation Decision
+                               │
+                               ▼
+                     SQLite Audit Store
+                               │
+                               ▼
+                     Monitoring & Logs
 ```
-
-Returns all moderation events stored in SQLite.
 
 ---
 
-## Running the Project
+# Technology Stack
 
-### Create Environment
+## Backend
 
-```bash
-python -m venv .venv
+* Python
+* FastAPI
+* Uvicorn
+
+## Machine Learning
+
+* NudeNet
+* Transformer-ready moderation architecture
+
+## Computer Vision
+
+* OpenCV
+* Pillow
+
+## Storage
+
+* SQLite
+
+## Testing
+
+* PyTest
+* Scikit-Learn
+
+## Monitoring
+
+* Python Logging
+* Latency Tracking
+
+---
+
+# Project Structure
+
+```text
+real-time-content-moderation/
+│
+├── app/
+│   ├── api.py
+│   ├── database.py
+│   ├── text_moderation.py
+│   ├── image_moderation.py
+│   ├── video_moderation.py
+│   └── schemas.py
+│
+├── evaluation/
+│   ├── text_eval.csv
+│   └── evaluate_text.py
+│
+├── tests/
+│   └── test_text_moderation.py
+│
+├── uploads/
+├── data/
+│
+├── simulate_stream.py
+├── requirements.txt
+├── README.md
+└── .gitignore
 ```
 
-### Activate Environment
+---
+
+# Quick Start
+
+## Clone Repository
+
+```bash
+git clone https://github.com/your-username/real-time-content-moderation.git
+
+cd real-time-content-moderation
+```
+
+---
+
+## Create Virtual Environment
 
 Windows:
 
-```bash
-.venv\Scripts\Activate.ps1
+```powershell
+python -m venv .venv
+
+.\.venv\Scripts\Activate.ps1
 ```
 
-### Install Dependencies
+Linux/macOS:
+
+```bash
+python -m venv .venv
+
+source .venv/bin/activate
+```
+
+---
+
+## Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Start API
+---
+
+# Running the API
+
+Start the moderation service:
 
 ```bash
 python -m uvicorn app.api:app --reload
 ```
 
-Swagger UI:
+Open Swagger UI:
 
 ```text
 http://127.0.0.1:8000/docs
@@ -220,62 +290,228 @@ http://127.0.0.1:8000/docs
 
 ---
 
-## Testing
+# Testing Text Moderation
 
-Run unit tests:
+Endpoint:
+
+```text
+POST /moderate/text
+```
+
+Request:
+
+```json
+{
+  "text": "This contains violence"
+}
+```
+
+Expected Response:
+
+```json
+{
+  "label": "flagged",
+  "score": 0.95,
+  "reason": "Matched risky words: violence",
+  "latency_ms": 0.0
+}
+```
+
+---
+
+# Testing Image Moderation
+
+Endpoint:
+
+```text
+POST /moderate/image
+```
+
+Upload any image through Swagger UI.
+
+Expected Response:
+
+```json
+{
+  "label": "approved",
+  "score": 0.0,
+  "reason": "No NSFW content detected",
+  "latency_ms": 120.4
+}
+```
+
+---
+
+# Testing Video Moderation
+
+Endpoint:
+
+```text
+POST /moderate/video
+```
+
+Upload any video through Swagger UI.
+
+Expected Response:
+
+```json
+{
+  "label": "flagged",
+  "score": 0.6773,
+  "reason": "Detected MALE_GENITALIA_EXPOSED",
+  "timestamp_seconds": 9.93,
+  "frames_scanned": 3,
+  "latency_ms": 842.1
+}
+```
+
+---
+
+# Evaluation Framework
+
+Run:
+
+```bash
+python -m evaluation.evaluate_text
+```
+
+Example Output:
+
+```text
+Accuracy: 1.0000
+Precision: 1.0000
+Recall: 1.0000
+F1 Score: 1.0000
+Avg Latency: 0.00 ms
+```
+
+The evaluation framework enables repeatable moderation quality measurement.
+
+Metrics include:
+
+* Accuracy
+* Precision
+* Recall
+* F1 Score
+* Average Latency
+* Confusion Matrix
+
+---
+
+# Stream Simulation
+
+To simulate incoming moderation traffic:
+
+```bash
+python -u simulate_stream.py
+```
+
+Example Output:
+
+```text
+Event 1
+Input: This contains violence.
+Label: flagged
+Score: 0.95
+Reason: Matched risky words: violence
+Latency: 0.0 ms
+```
+
+The simulator generates continuous moderation requests to emulate production workloads.
+
+---
+
+# Monitoring & Logging
+
+View moderation logs:
+
+```powershell
+type moderation.log
+```
+
+Example:
+
+```text
+2026-06-19 18:23:46 INFO text moderation | label=flagged | score=0.95 | latency_ms=0.0
+```
+
+Logged information includes:
+
+* Moderation result
+* Confidence score
+* Processing latency
+* Detection reason
+* Timestamp
+
+---
+
+# Running Tests
 
 ```bash
 python -m pytest tests
 ```
 
-Expected Result:
+Expected Output:
 
 ```text
+=========================
 2 passed
+=========================
 ```
 
 ---
 
-## Real-World Use Cases
+# Future Roadmap
 
-* Social media moderation
-* Community management platforms
-* User-generated content filtering
-* Trust and safety systems
-* Marketplace content review
-* Video sharing platforms
+This project was intentionally designed with scalability in mind.
 
----
+Potential extensions include:
 
-## Future Improvements
-
-* Kafka event streaming
-* RabbitMQ queue processing
-* Human review dashboard
-* Real-time WebSocket notifications
-* Distributed moderation workers
+* Transformer-based contextual moderation
+* Redis caching
+* Background worker queues
+* RabbitMQ integration
+* Kafka streaming ingestion
 * Docker deployment
-* Kubernetes deployment
-* PostgreSQL backend
-* MLflow monitoring
-* Multi-language moderation
+* Kubernetes orchestration
+* Spark Structured Streaming
+* Databricks Lakehouse integration
+* Model drift monitoring
+* Automated retraining workflows
 
 ---
 
-## Key Skills Demonstrated
+# Why This Project Matters
 
-* Machine Learning
+Most moderation demonstrations stop at model inference.
+
+This project focuses on the broader engineering challenges required to build production-ready AI systems:
+
+* API Design
 * Computer Vision
-* Natural Language Processing
 * Video Processing
-* API Development
-* FastAPI
-* SQLite
-* Content Moderation
+* Logging
+* Monitoring
+* Evaluation
 * Testing
-* Production-Oriented System Design
+* Auditability
+* Scalability Planning
 
-```
+The objective was not simply to classify content, but to build the foundation of a moderation service that could realistically operate inside a modern content platform.
 
-Built as a portfolio project demonstrating modern AI-powered content moderation workflows.
-```
+---
+
+# Author
+
+**Edin Bula**
+
+AI/ML Engineer | Backend Engineer | System Architect
+
+Specializing in:
+
+* Recommendation Systems
+* Content Moderation Platforms
+* Computer Vision
+* Applied Machine Learning
+* FastAPI Services
+* Production AI Systems

@@ -1,5 +1,7 @@
 import os
 import shutil
+import time
+import logging
 from fastapi import FastAPI, UploadFile, File
 from pydantic import BaseModel
 
@@ -10,7 +12,13 @@ from app.video_moderation import moderate_video
 
 
 UPLOAD_DIR = "uploads"
+logging.basicConfig(
+    filename="moderation.log",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
+logger = logging.getLogger(__name__)
 app = FastAPI(
     title="Real-Time Content Moderation API",
     description="A multimodal moderation pipeline for text, image, and video content",
@@ -38,7 +46,11 @@ def home():
 
 @app.post("/moderate/text")
 def moderate_text_endpoint(request: TextRequest):
+    start_time = time.time()
+
     result = moderate_text(request.text)
+
+    latency_ms = round((time.time() - start_time) * 1000, 2)
 
     save_log(
         content_type="text",
@@ -49,17 +61,27 @@ def moderate_text_endpoint(request: TextRequest):
         reason=result["reason"]
     )
 
+    logger.info(
+        f"text moderation | label={result['label']} | score={result['score']} | latency_ms={latency_ms}"
+    )
+
+    result["latency_ms"] = latency_ms
+
     return result
 
 
 @app.post("/moderate/image")
 def moderate_image_endpoint(file: UploadFile = File(...)):
+    start_time = time.time()
+
     file_path = os.path.join(UPLOAD_DIR, file.filename)
 
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
     result = moderate_image(file_path)
+
+    latency_ms = round((time.time() - start_time) * 1000, 2)
 
     save_log(
         content_type="image",
@@ -70,11 +92,19 @@ def moderate_image_endpoint(file: UploadFile = File(...)):
         reason=result["reason"]
     )
 
+    logger.info(
+        f"image moderation | file={file.filename} | label={result['label']} | score={result['score']} | latency_ms={latency_ms}"
+    )
+
+    result["latency_ms"] = latency_ms
+
     return result
 
 
 @app.post("/moderate/video")
 def moderate_video_endpoint(file: UploadFile = File(...)):
+    start_time = time.time()
+
     file_path = os.path.join(UPLOAD_DIR, file.filename)
 
     with open(file_path, "wb") as buffer:
@@ -85,6 +115,8 @@ def moderate_video_endpoint(file: UploadFile = File(...)):
         scan_interval_seconds=5
     )
 
+    latency_ms = round((time.time() - start_time) * 1000, 2)
+
     save_log(
         content_type="video",
         input_text=None,
@@ -94,8 +126,13 @@ def moderate_video_endpoint(file: UploadFile = File(...)):
         reason=result["reason"]
     )
 
-    return result
+    logger.info(
+        f"video moderation | file={file.filename} | label={result['label']} | score={result['score']} | latency_ms={latency_ms}"
+    )
 
+    result["latency_ms"] = latency_ms
+
+    return result
 
 @app.get("/logs")
 def logs():
