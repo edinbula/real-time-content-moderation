@@ -2,6 +2,7 @@ from transformers import pipeline
 
 
 MODEL_NAME = "unitary/toxic-bert"
+TOXIC_THRESHOLD = 0.30
 
 TOXIC_LABELS = {
     "toxic",
@@ -21,7 +22,7 @@ class TextModerationModel:
             top_k=None
         )
 
-    def predict(self, text):
+    def predict(self, text: str) -> dict:
         if not text or not text.strip():
             return {
                 "label": "approved",
@@ -35,18 +36,24 @@ class TextModerationModel:
             max_length=512
         )[0]
 
-        toxic_score = 0.0
-        toxic_label = None
+        toxic_results = [
+            result for result in results
+            if result["label"].lower() in TOXIC_LABELS
+        ]
 
-        for result in results:
-            label = result["label"].lower()
-            score = result["score"]
+        if toxic_results:
+            highest = max(
+                toxic_results,
+                key=lambda item: item["score"]
+            )
 
-            if label in TOXIC_LABELS and score > toxic_score:
-                toxic_score = score
-                toxic_label = label
+            toxic_score = highest["score"]
+            toxic_label = highest["label"].lower()
+        else:
+            toxic_score = 0.0
+            toxic_label = None
 
-        if toxic_score >= 0.30:
+        if toxic_score >= TOXIC_THRESHOLD:
             return {
                 "label": "flagged",
                 "score": round(toxic_score, 4),
@@ -58,6 +65,3 @@ class TextModerationModel:
             "score": round(toxic_score, 4),
             "reason": "Text passed transformer-based moderation"
         }
-
-
-text_model = TextModerationModel()
